@@ -359,11 +359,11 @@ body.bot-visit .top,body.bot-visit .rail,body.bot-visit #imperioUI,body.bot-visi
 </div>
 <script>
 'use strict';
-const GAME_VERSION = "1.9";
+const GAME_VERSION = "1.10";
 const PATCH_NOTES = [
- 'Isla 2: tormentas eléctricas, charcos de Elixir y una olla de oro al pie del arcoíris.',
- 'Isla 1: la ventisca nocturna reduce la visibilidad y ralentiza a los atacantes.',
- 'Consulta el próximo cambio de tiempo desde Herramientas, en el apartado Clima.'
+ 'Despliegue táctico mejorado: ahora puedes colocar tus tropas mucho más cerca de las bases enemigas',
+ 'La línea roja marca un margen de una casilla alrededor de los edificios y muros.',
+ 'Campaña de Duendes: 20 aldeas para conquistar, sin límite de tiempo.'
 ];
 const RomeroBoot = (() => {
  const key = 'last_played_version';
@@ -503,12 +503,12 @@ function fatal(err){if(typeof RomeroBoot!=='undefined')RomeroBoot.fail();$('err'
 try{
 const T=THREE;
 const KEY='romero-reinos-del-mar-v1';
-const MAX_HALL=40, WALL_MAX=200, EMPIRE_MIN=-21, EMPIRE_MAX=22, EMPIRE_BORDER=18;
+const MAX_HALL=40, WALL_MAX=200, EMPIRE_MIN=-21, EMPIRE_MAX=22;
 const ladder=(lv,first,late,pivot=8)=>Math.pow(first,Math.min(pivot,Math.max(0,lv-1)))*Math.pow(late,Math.max(0,lv-1-pivot));
 const wallLimit=lv=>lv<2?0:Math.min(WALL_MAX,20+10*Math.floor((lv-2)/2));
 const initial=()=>({version:1,isle:1,res:{wood:185,food:125,gold:240,elixir:155,dark:0},troops:{barb:5},gems:24,research:null,tech:{},
  buildings:{1:[['tower',2,-1,1],['wall',1,-3,1],['wall',2,-3,1]],2:[['mine',-3,1,1],['pump',2,2,1],['barracks',-2,-2,1],['camp',3,-2,1],['cannon',1,-3,1],['arch',-1,3,1]]},
- wave:0,trophies:0,wars:0,raidSerial:0,clan:'',gift:0,clanRole:'',chat:[],chatPending:[],chatNext:0,clanWar:null,warCooldown:0,defenseLog:[],defenseSerial:0,defenseDue:0,shieldUntil:0,activeDefense:null,heroes:{king:0,queen:0},potions:{lightning:0,heal:0,rage:0},wallReserve:[],clanGarrison:{},chatUnread:0,lastRaid:null,hallPos:[0,0],superUntil:{},siegeRack:{ram:0,airship:0},heroPets:{king:'',queen:''},jobs:[],builderPotions:0,builderStockUntil:0,builderVoyage:0,lastSeen:0,returnReport:null,tutorial:0,naval:newFleet(),visitLoot:{day:0,claimed:[],coupons:0},weather:{epoch:null,cycle:0,mask:0}});
+ wave:0,trophies:0,wars:0,raidSerial:0,clan:'',gift:0,clanRole:'',chat:[],chatPending:[],chatNext:0,clanWar:null,warCooldown:0,defenseLog:[],defenseSerial:0,defenseDue:0,shieldUntil:0,activeDefense:null,heroes:{king:0,queen:0},potions:{lightning:0,heal:0,rage:0},wallReserve:[],clanGarrison:{},chatUnread:0,lastRaid:null,hallPos:[0,0],superUntil:{},siegeRack:{ram:0,airship:0},heroPets:{king:'',queen:''},jobs:[],builderPotions:0,builderStockUntil:0,builderVoyage:0,lastSeen:0,returnReport:null,tutorial:0,naval:newFleet(),visitLoot:{day:0,claimed:[],coupons:0},weather:{epoch:null,cycle:0,mask:0},goblinDone:0});
 let saveOK=true,saveDelay;
 function load(){
  try{const raw=localStorage.getItem(KEY);if(raw){const a=JSON.parse(raw);if(a.version===1&&a.buildings?.[1]&&a.buildings?.[2]&&a.res&&a.troops)return {...initial(),tutorial:-1,...a,res:{dark:0,...a.res}}}}
@@ -1675,6 +1675,8 @@ function recreate(raid=false){
  terrain(winter,raid);
  if(visitor){loadBotVillage();resetCamera();span=Math.max(33,Math.min(homeSpan,48));camera();updateDockLines();R.render(scene,cam);return;}
  if(raid){
+  if(battle.goblin!==null)makeGoblinVillage(battle.goblin);
+  else{
   const challenge=battle.warTarget,rival=battle.rival;
   const rand=random(challenge==null?rival.seed:(S.clanWar.seed^Math.imul(challenge+1,17431)));
   const lv=challenge==null?rival.level:warBaseLevel(S.clanWar,challenge);
@@ -1707,10 +1709,8 @@ function recreate(raid=false){
    }
    for(const s of structures.filter(s=>s.type==='stone'))visual(s);
   }
-  for(const [x,z] of [[-17.5,.5],[18.5,.5],[.5,-17.5],[.5,18.5]]){
-   const marker=block(map,'#d7f595',x,.025,z,Math.abs(x)>1?.054:36,.017,Math.abs(z)>1?.054:36,false);
-   marker.castShadow=false;
   }
+  drawRaidDeployment();
  }else{
   const hall=layout?layout.hall:winter?[0,0]:homeHall();
   if(hall)building('hall',...hall,S.isle===2?hallLevel():1);
@@ -1999,29 +1999,29 @@ function launchRaid(warTarget=null){
  if(warTarget!==null&&!canAttackWar(warTarget))return;
  return openRaid(warTarget,null,null);
 }
-function openRaid(warTarget,rival,revengeId){
+function openRaid(warTarget,rival,revengeId,goblin=null){
  if(battle||S.isle!==2)return false;
  const available=troopKinds.filter(k=>S.troops[k]>0);
- if(!available.length&&!readyGarrison()&&!hasReadyHero()&&!hasSiege()&&(warTarget!==null||revengeId!==null)){say('Entrena tropas antes de salir.');return false}
+ if(!available.length&&!readyGarrison()&&!hasReadyHero()&&!hasSiege()&&(warTarget!==null||revengeId!==null||goblin!==null)){say('Entrena tropas antes de salir.');return false}
  S.raidSerial++;S.pendingRaid=Object.fromEntries(troopKinds.map(k=>[k,0]));S.pendingCastle={};S.pendingSiege={};
  troopSelection=available[0]||'barb';
- battle={kind:'raid',time:120,deployed:0,heroUsed:{},heroAbility:{},siegeUsed:false,warTarget,rival:warTarget===null?(rival||scoutRival()):null,revengeId};closeDialog();persist();recreate(true);if(warTarget!==null||revengeId!==null)say('Toca el césped del borde',1600);return true;
+ battle={kind:'raid',goblin,time:goblin===null?120:Infinity,deployed:0,heroUsed:{},heroAbility:{},siegeUsed:false,warTarget,rival:warTarget===null?(rival||scoutRival()):null,revengeId};closeDialog();persist();recreate(true);if(warTarget!==null||revengeId!==null||goblin!==null)say('Despliega en el césped fuera de la línea roja.',1600);return true;
 }
 function nextRival(){
- if(!inRaid()||battle.warTarget!==null||battle.revengeId!==null||battle.deployed!==0)return false;
+ if(!inRaid()||battle.goblin!==null||battle.warTarget!==null||battle.revengeId!==null||battle.deployed!==0)return false;
  if(!spend({gold:NEXT_GOLD})){say('Necesitas '+NEXT_GOLD+' de oro para buscar otro rival.');return false}
  S.raidSerial++;battle.rival=scoutRival();persist();recreate(true);return true;
 }
 function deployTroop(x,z,repeat=false){
  if(!inRaid()||(repeat&&!$('dialog').hidden))return false;
- if(!raidGround(x,z)||Math.max(Math.abs(x-.5),Math.abs(z-.5))<EMPIRE_BORDER){say('Despliega fuera de las líneas claras, en el borde.');return}
+ if(!allowDeployment(x,z,repeat))return false;
  if(S.troops[troopSelection]<1){say('No quedan tropas de ese tipo.');return}
  S.troops[troopSelection]--;S.pendingRaid[troopSelection]++;battle.deployed++;
  entity(troopSelection,'home',x,z);tutorialStep(2);persist();refresh();return true;
 }
 function tickRaid(dt){
  if(!battle.deployed)return;
- battle.time-=dt;
+ if(battle.goblin!==null)stepGoblinTraps();else battle.time-=dt;
  const main=structures.filter(s=>s.side==='enemy'&&s.type!=='stone');
  const down=main.filter(s=>s.hp<=0).length;
  if(down===main.length){if(!spellFX.some(e=>e.time>.12))finishRaid(false);return}
@@ -2030,7 +2030,8 @@ function tickRaid(dt){
 function finishRaid(abandon){
  if(!inRaid())return;
  const {warTarget,rival,revengeId}=battle,entered=battle.deployed>0;
- const {main,dead,full,fraction,coins}=raidScore(),score=coins.filter(Boolean).length;
+ const result=raidScore();if(battle.goblin!==null){finishGoblinRaid(abandon,entered,result);return;}
+ const {main,dead,full,fraction,coins}=result,score=coins.filter(Boolean).length;
  const mult=hallLevel();
  const gold=rival?Math.floor(rival.gold*fraction):dead*(40+mult*15)+(full?65+mult*14:0);
  const elixir=rival?Math.floor(rival.elixir*fraction):dead*(31+mult*13)+(full?50+mult*11:0);
@@ -2252,9 +2253,10 @@ function updateTip(){
  if(inRaid()){
   const objectives=structures.filter(b=>b.side==='enemy'&&b.type!=='stone');
   const r=battle.rival,done=objectives.filter(b=>b.hp<=0).length;
-  if(pendingSpecial)tip=pendingSpecial.mode==='spell'?'Toca el terreno enemigo para lanzar '+SPELLS[pendingSpecial.key].name+'.':'Toca el borde para desplegar '+TROOPS[pendingSpecial.key][0]+(pendingSpecial.mode==='reinforcement'?' del castillo.':'.');
-  else if(r&&!battle.deployed)tip=r.name+' · Nv. '+r.level+' · 🏆 '+r.trophies+' · Botín: 🪙 '+r.gold+' / 🧪 '+r.elixir+(offeredDark(r)?' / 🟣 '+offeredDark(r):'')+(r.whale?' · Ballena':'');
-  else tip=(battle.warTarget!==null?'Guerra · ':'Asalto · ')+Math.ceil(battle.time)+' s · '+Math.round(100*done/Math.max(1,objectives.length))+' % destruido · Toca o mantén pulsado el borde.';
+  if(pendingSpecial)tip=pendingSpecial.mode==='spell'?'Toca el terreno enemigo para lanzar '+SPELLS[pendingSpecial.key].name+'.':'Toca fuera de la línea roja para desplegar '+TROOPS[pendingSpecial.key][0]+(pendingSpecial.mode==='reinforcement'?' del castillo.':'.');
+  else if(battle.goblin!==null)tip=r.name+' · Sin límite de tiempo · '+done+'/'+objectives.length+' edificios destruidos. Despliega fuera de la línea roja.';
+  else if(r&&!battle.deployed)tip=r.name+' · Nv. '+r.level+' · 🏆 '+r.trophies+' · Botín: 🪙 '+r.gold+' / 🧪 '+r.elixir+(offeredDark(r)?' / 🟣 '+offeredDark(r):'')+(r.whale?' · Ballena':'')+' · Despliega fuera de la línea roja.';
+  else tip=(battle.warTarget!==null?'Guerra · ':'Asalto · ')+Math.ceil(battle.time)+' s · '+Math.round(100*done/Math.max(1,objectives.length))+' % destruido · Toca o mantén pulsado fuera de la línea roja.';
  }else if(inInvasion()){
   tip='🚨 '+battle.bot.name+' · '+battle.spawned+'/'+battle.army.length+' invasores · Perdido: 🪙 '+battle.loss.gold+' / 🧪 '+battle.loss.elixir+'.';
  }
@@ -2592,7 +2594,7 @@ function paintHomeUI(){
  drawWallDraft();
  if(main)paintClanDot();
 }
-$('imperioAttack').onclick=()=>launchRaid();
+$('imperioAttack').onclick=openAttackMenu;
 $('imperioTrain').onclick=()=>openTraining();
 $('imperioShop').onclick=()=>openShop();
 $('imperioTravel').onclick=openHarbor;
@@ -2601,7 +2603,7 @@ $('clanTab').onclick=()=>S.clan?openChat():openClan();
 
 function refresh(){
  paintHomeUI();paintRaidScore();paintTimers();paintTutorial();
- $('area').textContent=inRaid()?(battle.warTarget!==null?'Guerra · Base '+(battle.warTarget+1):battle.revengeId!==null?'Venganza':'Rival Bot'):S.isle===1?'Isla 1 · Supervivencia':'Isla 2 · Imperio';
+ $('area').textContent=inRaid()?(battle.goblin!==null?'Campaña · Aldea '+(battle.goblin+1):battle.warTarget!==null?'Guerra · Base '+(battle.warTarget+1):battle.revengeId!==null?'Venganza':'Rival Bot'):S.isle===1?'Isla 1 · Supervivencia':'Isla 2 · Imperio';
  hud();updateTip();const bar=$('bar'),dock=$('dock'),scrolled=bar.scrollLeft;bar.replaceChildren();dock.replaceChildren();
  if(grid)grid.visible=!!typeSelection||inRaid()||!!layoutDraft;
  if(inRaid()){
@@ -2610,11 +2612,11 @@ function refresh(){
    menuButton(bar,(superNow?'✦ '+SUPER_TROOPS[k].name:a[1]+' '+a[0]),()=>{pendingSpecial=null;troopSelection=k;refresh()},{sub:'Nv. '+levelOf(k)+' · '+S.troops[k]+' disponibles',active:!pendingSpecial&&troopSelection===k});
   }
   renderSpecialRaid(bar,dock);
-  if(battle.warTarget===null&&battle.revengeId===null&&!battle.deployed){
+  if(battle.goblin===null&&battle.warTarget===null&&battle.revengeId===null&&!battle.deployed){
    menuButton(dock,'Siguiente rival',nextRival,{sub:'🪙 '+NEXT_GOLD});
    menuButton(dock,'Visitar aldea',()=>openBotVisit(botVisitProfile(battle.rival,'scout')));
   }
-  menuButton(dock,battle.deployed?'Terminar asalto':'Regresar',()=>dialog('¿Volver a Imperio?','Conservas el botín de los edificios ya destruidos.',[{label:'Volver con el botín',fn:()=>finishRaid(true),css:'danger'}]),{css:'danger'});
+  menuButton(dock,battle.deployed?'Terminar asalto':'Regresar',()=>dialog('¿Volver a Imperio?',battle.goblin===null?'Conservas el botín de los edificios ya destruidos.':'El botín de campaña solo se cobra al destruir todos los edificios.',[{label:battle.goblin===null?'Volver con el botín':'Volver a Imperio',fn:()=>finishRaid(true),css:'danger'}]),{css:'danger'});
   $('defenseButtons').hidden=true;
   bar.scrollLeft=scrolled;return;
  }
@@ -2631,7 +2633,7 @@ function refresh(){
  if(S.isle===1){
   const btn=menuButton(dock,battle?'Defensa en curso':'Oleada enemiga',startWave,{css:'danger',icon:'swords'});btn.disabled=!!battle;
  }else{
-  menuButton(dock,'Entrenar',openTraining);menuButton(dock,'Atacar aldea Bot',()=>launchRaid(),{css:'danger',icon:'swords'});
+  menuButton(dock,'Entrenar',openTraining);menuButton(dock,'Atacar',openAttackMenu,{css:'danger',icon:'swords'});
   if(!battle){menuButton(dock,'Clan',openClan);menuButton(dock,'Niveles',openLevels);}
  }
  const travel=menuButton(dock,'Viajar en barco',openHarbor,{icon:'ship'});travel.disabled=!!battle;bar.scrollLeft=scrolled;
@@ -2747,7 +2749,7 @@ function openCastle(){
 }
 function deployGarrison(k,x,z){
  if(!inRaid()||!castleStock(k))return false;
- if(!raidGround(x,z)||Math.max(Math.abs(x-.5),Math.abs(z-.5))<EMPIRE_BORDER){say('Despliega los refuerzos en el borde.');return false}
+ if(!allowDeployment(x,z))return false;
  S.clanGarrison[k]--;S.pendingCastle[k]=(S.pendingCastle[k]||0)+1;
  battle.deployed++;entity(k,'home',x,z);pendingSpecial=null;persist();refresh();return true;
 }
@@ -3032,7 +3034,7 @@ function paintWar(now){
 }
 function askWarAttack(base){
  if(!canAttackWar(base))return;
- dialog('Atacar base '+(base+1),'Ayuntamiento nivel '+warBaseLevel(S.clanWar,base)+'. Despliega tropas en el borde para que cuente como uno de tus dos ataques.');
+ dialog('Atacar base '+(base+1),'Ayuntamiento nivel '+warBaseLevel(S.clanWar,base)+'. Despliega tropas fuera de la línea roja para que cuente como uno de tus dos ataques.');
  action('Atacar esta base',()=>launchRaid(base),'danger');action('Volver al mapa',openWar);
 }
 const HEROES={
@@ -3170,7 +3172,7 @@ function renderSpecialRaid(bar,dock){
 function raidGround(x,z){return x>=EMPIRE_MIN-.5&&x<=EMPIRE_MAX+.5&&z>=EMPIRE_MIN-.5&&z<=EMPIRE_MAX+.5;}
 function deployHero(k,x,z){
  if(!inRaid()||!unlockedHero(k)||battle.heroUsed[k]||heroRemaining(k)!==0)return false;
- if(!raidGround(x,z)||Math.max(Math.abs(x-.5),Math.abs(z-.5))<EMPIRE_BORDER){say('Los héroes se despliegan en el borde, como las tropas.');return false}
+ if(!allowDeployment(x,z))return false;
  battle.heroUsed[k]=true;battle.deployed++;entity(k,'home',x,z);pendingSpecial=null;persist();refresh();return true;
 }
 function heroFell(k){
@@ -3332,7 +3334,7 @@ function siegeNode(k,parent){
 }
 function deploySiege(k,x,z){
  if(!canDeploySiege()||!Object.hasOwn(SIEGE,k)||S.siegeRack[k]<=0)return false;
- if(!raidGround(x,z)||Math.max(Math.abs(x-.5),Math.abs(z-.5))<EMPIRE_BORDER){say('Despliega el vehículo sobre el borde de la aldea.');return false;}
+ if(!allowDeployment(x,z))return false;
  const lv=specialBuilding('workshop')[3],u=entity(k,'home',x,z);
  u.siege=true;u.hp=u.max=Math.round(u.max*ladder(lv,1.11,1.026));u.damage=Math.round(u.damage*ladder(lv,1.11,1.026));
  S.siegeRack[k]--;S.pendingSiege[k]=1;battle.siegeUsed=true;battle.deployed++;pendingSpecial=null;
@@ -3494,7 +3496,7 @@ function openSuperBarrel(b){
  appendUpgrade(b);
 }
 function openWorkshop(b){
- dialog('Taller de Asedio · Nv. '+b.lv,siegeTotal()+' / '+SIEGE_CAP+' vehículos en el taller. Puedes desplegar uno por asalto; selecciónalo abajo y toca el borde.');
+ dialog('Taller de Asedio · Nv. '+b.lv,siegeTotal()+' / '+SIEGE_CAP+' vehículos en el taller. Puedes desplegar uno por asalto; selecciónalo abajo y toca fuera de la línea roja.');
  for(const [k,d] of Object.entries(SIEGE)){
   const label=d.icon+' '+d.name+' · '+S.siegeRack[k]+' guardados. '+d.info;
   if(siegeTotal()>=SIEGE_CAP)line(label);else line(label,'Fabricar · '+costText(d.cost),()=>{
@@ -3769,6 +3771,7 @@ function checkBackupState(value){
  const base=initial(),s={...base,tutorial:-1,...value};
  s.res={dark:0,...s.res};
  for(const k of Object.keys(RES))backupAssert(nat(s.res?.[k]),'Hay un saldo de recursos inválido.');
+ backupAssert(nat(s.goblinDone,20),'El progreso de la Campaña de Duendes no es válido.');
  const weatherSave=s.weather;
  backupAssert(plain(weatherSave)&&(weatherSave.epoch===null||nat(weatherSave.epoch))&&nat(weatherSave.cycle)&&nat(weatherSave.mask,31),'El registro del clima no es válido.');
  const loot=s.visitLoot;
@@ -3925,12 +3928,12 @@ function openImport(){
 }
 $('settings').onclick=openSettings;
 
-$('help').onclick=()=>dialog('Cómo jugar','Arrastra para mover la cámara. Pellizca o usa ＋ y － para el zoom. En Supervivencia, coloca torres y empalizadas e inicia una oleada. En Imperio, construye o mejora edificios, entrena tropas y toca el borde durante el asalto. El progreso se guarda localmente en este navegador; no se sincroniza entre dispositivos. ');
+$('help').onclick=()=>dialog('Cómo jugar','Arrastra para mover la cámara. Pellizca o usa ＋ y － para el zoom. En Supervivencia, coloca torres y empalizadas e inicia una oleada. En Imperio, construye o mejora edificios, entrena tropas y toca fuera de la línea roja durante el asalto. El progreso se guarda localmente en este navegador; no se sincroniza entre dispositivos. ');
 const contacts=new Map();
 let moved=false, press=null,strokePrevious=null,wallGesture=false,raidHold=null;
 const holdValid=p=>{
  const g=p&&ground(p);
- return g&&raidGround(g.x,g.z)&&Math.max(Math.abs(g.x-.5),Math.abs(g.z-.5))>=EMPIRE_BORDER?g:null;
+ return g&&deploymentStatus(g.x,g.z)==='free'&&!raidScreenBuilding()?g:null;
 };
 function tickRaidHold(now){
  const h=raidHold;
@@ -4025,6 +4028,13 @@ cn.addEventListener('pointerup',e=>{
  if(!already&&was&&contacts.size===1&&!moved&&press&&Math.hypot(p[0]-press[0],p[1]-press[1])<10){
   if(visitor){pickVisitChest(p);}
   else if(naval){const g=ground(p);if(g)seaClick(g.x,g.z);}
+  else if(inRaid()){
+   const g=ground(p);
+   if(g){
+    const type=pendingSpecial?.mode==='spell'?null:raidScreenBuilding();
+    if(type)warnDeployment(type);else hitTerrain(g.x,g.z);
+   }
+  }
   else if(pickWeather(p)){}
   else if(pickHarbor(p))openHarbor();
   else if(layoutDraft){
@@ -4336,7 +4346,7 @@ function paintTutorial(){
  const lists=[
   ['1/4 · Recolecta oro','Toca la burbuja sobre la mina cuando acumule oro.'],
   ['2/4 · Entrena una tropa','Abre Entrenar y recluta un Bárbaro.'],
-  ['3/4 · Ataca una aldea bot',inRaid()?'Toca o mantén pulsado el borde para desplegar un Bárbaro.':'Toca Atacar y despliega una tropa en el borde de la aldea rival.'],
+  ['3/4 · Ataca una aldea bot',inRaid()?'Toca o mantén pulsado el césped fuera de la línea roja para desplegar un Bárbaro.':'Toca Atacar → Buscar aldea bot y despliega una tropa fuera de la línea roja.'],
   ['4/4 · Viaja a la Isla 1',inRaid()?'Termina el asalto para regresar a Imperio y tomar el barco.':'Pulsa Isla 1. Al llegar recibirás 50 gemas.']
  ];
  const [title,msg]=lists[S.tutorial],btn=$('guideGo');
@@ -5398,6 +5408,160 @@ function pickWeather(p){
 }
 $('weatherBadge').onclick=openWeather;
 $('weatherTools').onclick=()=>{toolsOpen(false);openWeather();};
+
+const RAID_MARGIN=1;
+function makeRaidMasks(enemies){
+ const footprint=new Map(),blocked=new Set();
+ for(const b of enemies){
+  if(b.side!=='enemy')continue;
+  const x=Math.round(b.x),z=Math.round(b.z),d=b.type==='hall'?1:0;
+  for(let dz=-d;dz<=d;dz++)for(let dx=-d;dx<=d;dx++){
+   const X=x+dx,Z=z+dz;
+   if(onBuildGrid(X,Z))footprint.set(key(X,Z),b.type);
+   for(let j=-RAID_MARGIN;j<=RAID_MARGIN;j++)for(let i=-RAID_MARGIN;i<=RAID_MARGIN;i++){
+    if(onBuildGrid(X+i,Z+j))blocked.add(key(X+i,Z+j));
+   }
+  }
+ }
+ return {footprint,blocked};
+}
+function deploymentStatus(x,z,masks=battle?.deployment){
+ if(!Number.isFinite(x)||!Number.isFinite(z)||!raidGround(x,z)||!masks)return 'water';
+ const a=T.MathUtils.clamp(Math.floor(x+.5),EMPIRE_MIN,EMPIRE_MAX),b=T.MathUtils.clamp(Math.floor(z+.5),EMPIRE_MIN,EMPIRE_MAX);
+ const k=key(a,b);
+ if(masks.footprint.has(k))return masks.footprint.get(k)==='stone'?'wall':'building';
+ return masks.blocked.has(k)?'buffer':'free';
+}
+function warnDeployment(status){
+ const msg={building:'No puedes desplegar encima de un edificio.',wall:'No puedes desplegar encima de un muro.',buffer:'Toca el césped fuera de la línea roja.',water:'Despliega sobre el césped, no en la playa ni en el agua.'};
+ say(msg[status]||msg.buffer,1700,true);
+}
+function allowDeployment(x,z,quiet=false){
+ const status=deploymentStatus(x,z);
+ if(status==='free')return true;
+ if(!quiet)warnDeployment(status);
+ return false;
+}
+function drawRaidDeployment(){
+ const masks=makeRaidMasks(structures);
+ battle.deployment=masks;
+ const outline=new T.Group();outline.name='Límite táctico de despliegue';map.add(outline);
+ const runs=new Map();
+ function edge(axis,line,cell){
+  const k=axis+':'+line;if(!runs.has(k))runs.set(k,{axis,line,cells:[]});runs.get(k).cells.push(cell);
+ }
+ for(const tile of masks.blocked){
+  const [x,z]=tile.split(',').map(Number);
+  if(!masks.blocked.has(key(x-1,z)))edge('z',x-.5,z);
+  if(!masks.blocked.has(key(x+1,z)))edge('z',x+.5,z);
+  if(!masks.blocked.has(key(x,z-1)))edge('x',z-.5,x);
+  if(!masks.blocked.has(key(x,z+1)))edge('x',z+.5,x);
+ }
+ const mat=dynamicMesh(new T.MeshBasicMaterial({color:'#e74651',transparent:true,opacity:.83,toneMapped:false,depthWrite:false}));
+ function ribbon(axis,line,start,end){
+  const mid=(start+end)*.5,n=end-start+1.068;
+  const m=block(outline,'#e74651',axis==='x'?mid:line,.031,axis==='x'?line:mid,axis==='x'?n:.082,.026,axis==='x'?.082:n,false);
+  m.material=mat;m.renderOrder=2;
+ }
+ for(const {axis,line,cells} of runs.values()){
+  cells.sort((a,b)=>a-b);let start=cells[0],end=start;
+  for(let i=1;i<cells.length;i++){if(cells[i]===end+1){end++;continue;}ribbon(axis,line,start,end);start=end=cells[i];}
+  ribbon(axis,line,start,end);
+ }
+}
+function raidScreenBuilding(){
+ let type=null,d=Infinity;
+ for(const b of structures){
+  if(b.side!=='enemy'||b.hp<=0)continue;
+  const r=b.type==='hall'?.9:b.type==='stone'?.45:.43;
+  const y=b.type==='hall'?b.ui.bar.position.y-.28:Math.max(.4,b.ui.bar.position.y-.32);
+  raidScreenBox.min.set(b.x-r,0,b.z-r);raidScreenBox.max.set(b.x+r,y,b.z+r);
+  const hit=ray.ray.intersectBox(raidScreenBox,temp);
+  if(hit){const s=ray.ray.origin.distanceToSquared(hit);if(s<d){d=s;type=b.type==='stone'?'wall':'building';}}
+ }
+ return type;
+}
+const raidScreenBox=new T.Box3();
+
+const GOBLIN_CAMPAIGN=[
+ 'Atalaya del Musgo','Senda de los Cascabeles','Molino de Corteza','Fosos del Sapito','Muralla del Tuerto',
+ 'Puerto de los Tizones','Paso de la Espina','Bosque del Peaje','Minas del Cascajo','Fuerte de los Tres Portones',
+ 'Laberinto de Ceniza','Torres del Alambique','Barranco del Rey Verde','Bastión del Humo','Camino de la Corona',
+ 'Anillo de Obsidiana','El Patio de los Cien Dientes','Alto de los Hechiceros','La Última Barbacana','Trono del Rey Duende'
+];
+function openAttackMenu(){
+ if(S.isle!==2||battle||visitor||layoutDraft)return;
+ dialog('Atacar','Elige adversario. Despliega tus tropas en el césped, justo fuera de las líneas rojas.');
+ action('Buscar aldea bot',()=>launchRaid(),'danger');
+ action('Campaña de Duendes',openGoblinCampaign,'gold');
+ if(S.clan)action('Guerra de Clanes',openWar);
+}
+function goblinPrize(i){return {gold:Math.round(710*(1+i*.36)**1.85),elixir:Math.round(560*(1+i*.36)**1.82)};}
+function openGoblinCampaign(){
+ dialog('Campaña de Duendes',S.goblinDone+' / 20 conquistadas · Sin límite de tiempo. Destruye todos los edificios para abrir la siguiente aldea y cobrar su botín una sola vez.');
+ GOBLIN_CAMPAIGN.forEach((name,i)=>{
+  const p=goblinPrize(i),done=i<S.goblinDone;
+  const b=line((i+1)+'. '+name+' · '+(done?'Conquistada':costText(p)),done?'Repetir':i===S.goblinDone?'Atacar':'Bloqueada',()=>startGoblinRaid(i));
+  b.disabled=i>S.goblinDone;
+ });
+}
+function startGoblinRaid(i){
+ if(!Number.isInteger(i)||i<0||i>=GOBLIN_CAMPAIGN.length||i>S.goblinDone||S.isle!==2||battle||visitor||layoutDraft)return false;
+ const lv=Math.min(MAX_HALL,1+i*2),prize=goblinPrize(i);
+ const bot={seed:robeSeed(GOBLIN_CAMPAIGN[i]),name:GOBLIN_CAMPAIGN[i],level:lv,...prize};
+ return openRaid(null,bot,null,i);
+}
+function makeGoblinVillage(i){
+ const level=battle.rival.level,r=random(battle.rival.seed),used=new Set();
+ const turn=i%4,mirror=i%3===0?-1:1;
+ const spin=(x,z)=>[[x*mirror,z],[-z,x*mirror],[-x*mirror,-z],[z,-x*mirror]][turn];
+ const place=(kind,a,b,l=level)=>{
+  const [x,z]=spin(a,b),id=key(x,z);
+  if(used.has(id))return;used.add(id);return building(kind,x,z,l,'enemy');
+ };
+ place('hall',0,0);
+ const lots=[[-4,-3],[3,4],[-3,4],[4,-3],[-6,0],[6,0],[0,-6],[0,6],[-7,-6],[7,6],[-7,6],[7,-6],[-9,-2],[9,2],[-2,9],[2,-9]];
+ const palette=['mine','pump','store','cannon','arch','mortar','cannon','wizard','mine','arch','pump','xbow','mortar','wizard','inferno','xbow'];
+ const n=Math.min(lots.length,5+Math.floor(i*.69));
+ for(let k=0;k<n;k++){const shift=k<4?0:i%3;const at=k<4?k:4+((k-4+shift)%12);place(palette[k],...lots[at],Math.max(1,level-(k%3)));}
+ for(let ring=0;ring<Math.min(3,1+Math.floor(i/6));ring++){
+  const d=5+ring*3, gap=(ring%2?-1:1)*(1+Math.floor(r()*3));
+  for(let k=-d;k<=d;k++){
+   if(Math.abs(k-gap)>1)place('stone',k,d);if(Math.abs(k+gap)>1)place('stone',k,-d);
+   if(i>=2||ring)if(Math.abs(k-gap)>1)place('stone',d,k);
+   if(i>=4||ring)if(Math.abs(k+gap)>1)place('stone',-d,k);
+  }
+ }
+ if(i>=6)for(let k=-4;k<=4;k++)if(Math.abs(k)>1){
+  place('stone',k,i%2?2:-2);
+  if(i>=11)place('stone',i%2?-2:2,k);
+ }
+ for(const b of structures.filter(b=>b.type==='stone'))visual(b);
+ battle.goblinTraps=[];
+ const spots=[[-3,1],[2,5],[5,-2],[-5,2],[-9,2],[9,-1],[1,-10],[2,10]];
+ for(const [x,z] of spots.slice(0,2+Math.floor(i/3))){
+  const [tx,tz]=spin(x,z);
+  if(!used.has(key(tx,tz)))battle.goblinTraps.push({x:tx,z:tz,used:false});
+ }
+}
+function stepGoblinTraps(){
+ if(!battle?.goblinTraps)return;
+ for(const t of battle.goblinTraps){
+  if(t.used||!units.some(u=>u.hp>0&&u.side==='home'&&!aerial(u)&&distance(u,t)<.83))continue;
+  t.used=true;combatFX(t,'blast');
+  for(const u of units)if(u.side==='home'&&u.hp>0&&!aerial(u)&&distance(u,t)<1.50)hurt(u,25+battle.goblin*3);
+ }
+}
+function finishGoblinRaid(abandon,entered,result){
+ const i=battle.goblin, name=GOBLIN_CAMPAIGN[i],first=entered&&result.full&&i===S.goblinDone;
+ const gain=first?goblinPrize(i):{gold:0,elixir:0};
+ if(first){S.goblinDone++;S.gems+=3+Math.floor(i/4);reward(gain);}
+ delete S.pendingRaid;delete S.pendingCastle;delete S.pendingSiege;
+ battle=null;persist();recreate();
+ dialog(first?'Aldea duende conquistada':abandon?'Regreso a Imperio':'Incursión terminada',
+  name+' · '+Math.floor(result.fraction*100)+' % destruido. '+(first?'Botín de primera conquista: '+costText(gain)+' y '+(3+Math.floor(i/4))+' gemas.':i<S.goblinDone?'Ya cobraste el botín de esta aldea.':'Destruye todos los edificios para cobrar el botín y abrir la siguiente aldea.'));
+ action('Volver a la campaña',openGoblinCampaign,'gold');
+}
 
 function playWelcome(){
  const Audio=window.AudioContext||window.webkitAudioContext;
